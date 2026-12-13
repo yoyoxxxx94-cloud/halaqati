@@ -495,8 +495,8 @@ function tBar(){if(!tOn)return;const x=TR.get(tg),ok=[...TR.values()].filter(x=>
  $("tname").textContent=tName(tg)+(ok?"  •  المعتمد: "+ar(ok):"");
  const b=(id,t,c)=>'<button data-t="'+id+'"'+(c?' class="'+c+'"':'')+'>'+t+'</button>';
  let h;
- if(tRec||tStarting){const s=tRec?Math.floor((Date.now()-tSince)/1000):0;h=b("stop","⏹ إيقاف  "+ar(Math.floor(s/60))+":"+ar(String(s%60).padStart(2,"0")),"red")}
- else if(!x)h=b("rec","⏺ سجّل","red");
+ if(tStarting&&!tRec)h='<button disabled>جارٍ تجهيز الميكروفون…</button>';else if(tRec){const s=Math.floor((Date.now()-tSince)/1000);h=b("stop","⏹ إنهاء التسجيل  "+ar(Math.floor(s/60))+":"+ar(String(s%60).padStart(2,"0")),"red")}
+ else if(!x)h=b("rec","⏺ ابدأ التسجيل","red");
  else h=b("play",tAudio&&!tSeq?"⏸ قف":"▶ اسمع")+b("redo",tArm==="redo"?"تأكيد الإعادة؟":"🔁 أعد")+b("del",tArm==="del"?"تأكيد الحذف؟":"🗑 احذف")+b("ok",x.ok?"✓ معتمدة":"✓ اعتمد",x.ok?"done":"green");
  $("tmain").innerHTML=h;$("tall").textContent=tSeq?"⏸ إيقاف":"▶ متتابع"}
 function tQuiet(){tSeq=false;if(tAudio){tAudio.onended=null;tAudio.pause();URL.revokeObjectURL(tAudio.src);tAudio=null}}
@@ -535,7 +535,7 @@ function tFollowUpd(final){const h=tokens(tSRtext);if(!h.length)return;const r=f
 function tFollowStart(g){tFollowStop(true);const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SRC){diag("التلوين غير متاح: استخدم متصفح Chrome","bad");return}diag("التلوين: جارٍ التشغيل…");
  g1=g2=g;setWords();paintState={read:[],open:new Set()};paint();tSRtext="";tSRbefore="";tSRon=true;
  const run=()=>{if(!tSRon)return;let sr,t0=Date.now(),got=false;try{sr=tSR=new SRC()}catch(e){tSRon=false;return}sr.lang="ar-SA";sr.continuous=true;sr.interimResults=true;
-  sr.onresult=e=>{const p=[];for(const r of e.results){const t=r[0].transcript.trim();if(!t)continue;if(p.length&&t.startsWith(p[p.length-1]))p[p.length-1]=t;else p.push(t)}tSRtext=[tSRbefore,...p].filter(Boolean).join(" ");got=true;tSRfail=0;diag("التلوين: يسمعك ✓","ok");tFollowUpd(false)};sr.onstart=()=>diag("التلوين: يستمع… تكلم");
+  sr.onresult=e=>{const p=[];for(const r of e.results){const t=r[0].transcript.trim();if(!t)continue;if(p.length&&t.startsWith(p[p.length-1]))p[p.length-1]=t;else p.push(t)}tSRtext=[tSRbefore,...p].filter(Boolean).join(" ");got=true;tSRfail=0;diag("التلوين: يسمعك ✓","ok");tFollowUpd(false)};sr.onstart=()=>{diag("التلوين: يستمع… تكلم");setTimeout(()=>{if(tSRon&&!got&&tRec)diag("لا يصل صوتك للتلوين: الميكروفون مشغول بالتسجيل على هذا الجوال","bad")},4000)};
   sr.onerror=e=>{if(["not-allowed","service-not-allowed","network","audio-capture"].includes(e.error)){tSRon=false;diag("التلوين متوقف: "+(SRERR[e.error]||e.error),"bad")}};
   sr.onend=()=>{tSRbefore=tSRtext;if(!got&&Date.now()-t0<1500)tSRfail++;if(tSRfail>=4){tSRon=false;diag("التلوين متوقف: التعرف لا يعمل مع التسجيل على هذا الجوال","bad")}if(tSRon)setTimeout(run,30)};
   try{sr.start()}catch(e){tSRon=false}};run()}
@@ -571,7 +571,7 @@ $("tall").onclick=()=>{if(tRec||tStarting)return;if(tSeq){tQuiet();tBar();return
  if(!isFinite(g)){saved("لا يوجد تسجيل بعد");return}tPlay(g,true)};
 /* tapping an ayah: a new one starts recording, a recorded one is only chosen */
 V.addEventListener("click",e=>{if(!tOn)return;e.stopPropagation();const w=e.target.closest("[data-g]");if(!w||tRec||tStarting)return;
- tQuiet();tGo(+w.dataset.g);if(!TR.has(tg)&&!STU)tStart()},true);
+ tQuiet();tGo(+w.dataset.g)},true);
 
 /* one file with the approved ayahs, to send; the student imports it and listens */
 const t64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.slice(r.result.indexOf(",")+1));r.readAsDataURL(blob)});
