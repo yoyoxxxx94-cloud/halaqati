@@ -489,7 +489,7 @@ document.head.append(Object.assign(document.createElement("style"),{id:"tmarks"}
 const tName=g=>"سورة "+VS[g].s.name+" · آية "+ar(VS[g].a);
 
 /* green line under an approved ayah number, orange under one still waiting for approval */
-function tPaint(){$("tmarks").textContent=tOn?[...TR.values()].map(x=>'#view span.n[data-g="'+x.g+'"]{box-shadow:inset 0 -5px 0 '+(x.ok?"#1b7f3b":"#e08a00")+'}').join(""):""}
+function tPaint(){$("tmarks").textContent=tOn&&!tPL?[...TR.values()].map(x=>'#view span.n[data-g="'+x.g+'"]{box-shadow:inset 0 -5px 0 '+(x.ok?"#1b7f3b":"#e08a00")+'}').join(""):""}
 function tShow(g){if(!V.querySelector('span.w[data-g="'+g+'"]'))select(g,"s");
  unshade();shadeG=g;paintShade();setTimeout(paintShade,400);
  const w=V.querySelector('span.w[data-g="'+g+'"]');if(w){const r=w.getBoundingClientRect(),v=V.getBoundingClientRect();if(r.top<v.top+10||r.bottom>v.bottom-30)V.scrollTop+=r.top-v.top-v.height*.3}}
@@ -540,7 +540,7 @@ let tPL=null;
 document.addEventListener("pointerup",()=>{if(!tPL)return;const n=Date.now();if(n-tTap<450){tTap=0;tPlayStop()}else tTap=n},true);
 let tSave=null,tTap=0;
 addEventListener("popstate",()=>{if(tPL)tPlayStop()});
-function tClean(on){document.body.classList.toggle("tpl",on);if(on&&!tSave){tSave={nav:S.nav,level:S.level};S.nav="h";S.level=0;zoom=0;try{history.pushState({full:1,tpl:1},"")}catch(e){}}
+function tClean(on){setTimeout(()=>{try{tPaint()}catch(e){}},0);document.body.classList.toggle("tpl",on);if(on&&!tSave){tSave={nav:S.nav,level:S.level};S.nav="h";S.level=0;zoom=0;try{history.pushState({full:1,tpl:1},"")}catch(e){}}
  else if(!on&&tSave){const o=tSave;tSave=null;S.nav=o.nav;S.level=o.level;zoom=px(S.level);if(history.state&&history.state.tpl)try{history.back()}catch(e){}}
  setTimeout(()=>{try{page();tShow(tg);if(tPL&&words.length)tApproxInit(tg)}catch(e){}},80);try{parent!==window&&parent.postMessage({k:"tl-clean",on},"*")}catch(e){}}
 function tPlayStop(){if(!tPL)return;tPL=null;tQuiet();$("tnow").hidden=true;tFollowClear();tClean(false);if(tVR){const o=tVR;tVR=null;setTimeout(()=>{try{o.r.state!=="inactive"&&o.r.stop()}catch(e){}},700)}tBar()}
@@ -720,10 +720,12 @@ async function toStudents(list){const items=await encode(list),rs=grp(list).map(
  parent.postMessage({k:"tl-send",items,ranges:rs,title:grp(list).map(gTitle).join(" + ")},"*")}
 function tLib(){if(tRec)return;tQuiet();
  sheet("تسجيلاتي",async(b,close)=>{
-  const draw=async()=>{const clips=await clipAll(),groups=grp([...TR.values()]);
-   b.innerHTML='<h4>التسجيلات الحالية</h4>'+(groups.length?groups.map((g,i)=>'<label><input type="checkbox" data-i="'+i+'" '+(g.items.every(x=>x.ok)?'checked':'')+'><span>'+gTitle(g)+'<small>'+ar(g.items.length)+' آية'+(g.items.every(x=>x.ok)?'':' · فيها غير معتمدة')+'</small></span><button class="d" data-x="'+i+'">حذف</button></label>').join('')+
-    '<div class="r2"><button class="g" id="lplay">▶ شاهد واستمع</button><button id="lvid">🎬 فيديو</button><button id="lsave">حفظ كمقطع</button>'+(EMB?'<button id="lsend">أرسل للطلاب</button>':'')+'<button id="lwa">واتساب</button><button id="lexp">تصدير ملف</button></div>':'<p>لا توجد تسجيلات بعد.</p>')+
-    '<h4>المقاطع المحفوظة ('+ar(clips.length)+' من '+ar(MAXCLIP)+')</h4>'+(clips.length?clips.map(c=>'<div style="border-top:1px solid #0002;padding:8px 0"><b>'+c.title+'</b><small>'+ar(c.items.length)+' آية · '+new Date(c.at).toLocaleDateString("ar-SA")+'</small><div class="r2"><button class="g" data-p="'+c.id+'">▶ شاهد واستمع</button><button data-v="'+c.id+'">🎬 فيديو</button><button data-o="'+c.id+'">فتح</button>'+(EMB?'<button data-s="'+c.id+'">أرسل للطلاب</button>':'')+'<button data-e="'+c.id+'">تصدير</button><button class="d" data-d="'+c.id+'">حذف</button></div></div>').join(''):'<p>لا توجد مقاطع محفوظة.</p>')+'<h4>جميع أعمالي</h4><div class="r2"><button id="xexp">📦 تصدير الكل لملف</button><button id="ximp">📥 استيراد من ملف</button></div>';
+  const draw=async()=>{let clips=await clipAll();
+   for(const c of clips){for(const i of c.items){if(!TR.has(i.g))await tput({g:i.g,blob:i.blob,ok:true,dur:i.dur})}await cdb("readwrite",s=>s.delete(c.id))}clips=[];
+   const groups=grp([...TR.values()]);
+   b.innerHTML='<h4>التسجيلات الحالية</h4>'+(groups.length?groups.map((g,i)=>'<label><input type="checkbox" data-i="'+i+'" '+(g.items.every(x=>x.ok)?'checked':'')+'><span>'+gTitle(g)+'<small>'+ar(g.items.length)+' آية'+(g.items.every(x=>x.ok)?'':' · فيها غير معتمدة')+'</small></span></label>').join('')+
+    '<div class="r2"><button class="g" id="lplay">▶ شاهد واستمع</button><button id="lvid">🎬 فيديو</button>'+(EMB?'<button id="lsend">أرسل للطلاب</button>':'')+'<button id="lwa">واتساب</button><button id="lexp">تصدير ملف</button><button class="d" id="ldel">🗑 حذف المحدد</button></div>':'<p>لا توجد تسجيلات بعد.</p>')+
+    ''+'<h4>جميع أعمالي</h4><div class="r2"><button id="xexp">📦 تصدير الكل لملف</button><button id="ximp">📥 استيراد من ملف</button></div>';
    const picked=()=>groups.filter((g,i)=>{const c=b.querySelector('[data-i="'+i+'"]');return c&&c.checked}).flatMap(g=>g.items.filter(x=>x.ok));
    const allPicked=()=>groups.filter((g,i)=>{const c=b.querySelector('[data-i="'+i+'"]');return c&&c.checked}).flatMap(g=>g.items);
    const need=f=>()=>{const l=picked();if(!l.length){saved("اختر مجموعة معتمدة");return}f(l)};
@@ -733,6 +735,7 @@ function tLib(){if(tRec)return;tQuiet();
    if(q("#lsave"))q("#lsave").onclick=need(async l=>{if(clips.length>=MAXCLIP){saved("المقاطع "+ar(MAXCLIP)+" كحد أقصى. احذف مقطعاً أولاً");return}
      await cdb("readwrite",s=>s.put({id:"c"+Date.now(),at:Date.now(),title:grp(l).map(gTitle).join(" + "),items:l.map(x=>({g:x.g,blob:x.blob,dur:x.dur}))}));saved("حُفظ المقطع ✓");draw()});
    if(q("#lvid"))q("#lvid").onclick=()=>{const l=allPicked();if(!l.length){saved("اختر مجموعة");return}close();tPlayList(l,grp(l).map(gTitle).join(" + "),true)};
+   if(q("#ldel"))q("#ldel").onclick=async e=>{const x=e.currentTarget,l=allPicked();if(!l.length){saved("اختر ما تريد حذفه");return}if(x.dataset.sure!=="1"){x.dataset.sure="1";x.textContent="تأكيد حذف "+ar(l.length)+" آية؟";return}for(const it of l)await tdel(it.g);tPaint();tBar();draw()};
    if(q("#lplay"))q("#lplay").onclick=()=>{const l=allPicked();if(!l.length){saved("اختر مجموعة");return}close();tPlayList(l,grp(l).map(gTitle).join(" + "))};
    if(q("#lsend"))q("#lsend").onclick=need(l=>{close();toStudents(l)});
    if(q("#lwa"))q("#lwa").onclick=need(l=>audioShare(l));
