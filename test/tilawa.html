@@ -539,10 +539,10 @@ let tPL=null;
 function tClean(on){document.body.classList.toggle("tpl",on);let f=$("tpstop");if(!f){f=document.createElement("button");f.id="tpstop";f.textContent="⏹";f.onclick=()=>tPlayStop();document.body.append(f)}f.hidden=!on;try{parent!==window&&parent.postMessage({k:"tl-clean",on},"*")}catch(e){}}
 function tPlayStop(){if(!tPL)return;tPL=null;tQuiet();$("tnow").hidden=true;tFollowClear();tClean(false);if(tVR){const o=tVR;tVR=null;setTimeout(()=>{try{o.r.state!=="inactive"&&o.r.stop()}catch(e){}},700)}tBar()}
 function tPlayList(list,title,vid){if(tRec||tStarting||tLive)return;tQuiet();if(vid&&!window.MediaRecorder){saved("المتصفح لا يدعم الفيديو");return}const L=[...list].sort((a,b)=>a.g-b.g);if(!L.length){saved("لا توجد تسجيلات");return}
- let i=0;const me=tPL={};$("tnow").hidden=false;tClean(true);if(vid){setTimeout(()=>{if(tPL===me)try{tVidStart(title)}catch(e){saved("تعذّر بدء الفيديو")}},500)}
+ let i=0;const me=tPL={};$("tnow").hidden=false;tClean(true);if(vid){try{tVidStart(title)}catch(e){saved("تعذّر بدء الفيديو")}}
  const next=()=>{if(tPL!==me)return;if(i>=L.length){tPlayStop();return}const x=L[i++];tg=x.g;tShow(x.g);$("tnow").textContent=title+" · الآن آية "+ar(VS[x.g].a);tBar();
   const a=tAudio=new Audio(URL.createObjectURL(x.blob));if(tVR){try{const sn=tVR.ac.createMediaElementSource(a);sn.connect(tVR.dest);sn.connect(tVR.ac.destination)}catch(e){}}tApproxInit(x.g);a.ontimeupdate=()=>tApprox(x);
-  a.onended=()=>{tApproxFull();setTimeout(next,250)};a.play().catch(()=>{saved("تعذر تشغيل التسجيل");tPlayStop()})};next()}
+  a.onended=()=>{tApproxFull();setTimeout(next,250)};a.play().catch(()=>{saved("تعذر تشغيل التسجيل");tPlayStop()})};if(vid){tShow(L[0].g);tApproxInit(L[0].g);setTimeout(next,1200)}else next()}
 function tPlay(g,seq){tQuiet();const x=TR.get(g);if(!x){tBar();return}
  tg=g;tSeq=seq;tShow(g);const a=tAudio=new Audio(URL.createObjectURL(x.blob));tApproxInit(g);a.ontimeupdate=()=>tApprox(x);
  a.onended=()=>{tApproxFull();const nx=[...TR.keys()].filter(k=>k>g).sort((p,q)=>p-q)[0];if(seq&&nx!==undefined)tPlay(nx,true);else{tQuiet();tBar()}};
