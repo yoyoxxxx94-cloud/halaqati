@@ -495,7 +495,7 @@ function tBar(){if(!tOn)return;const x=TR.get(tg),ok=[...TR.values()].filter(x=>
  $("tname").textContent=tName(tg)+(ok?"  •  المعتمد: "+ar(ok):"");
  const b=(id,t,c)=>'<button data-t="'+id+'"'+(c?' class="'+c+'"':'')+'>'+t+'</button>';
  let h;
- if(tStarting&&!tRec)h='<button disabled>جارٍ تجهيز الميكروفون…</button>';else if(tRec){const s=Math.floor((Date.now()-tSince)/1000);h=b("stop","⏹ إنهاء التسجيل  "+ar(Math.floor(s/60))+":"+ar(String(s%60).padStart(2,"0")),"red")}
+ if(tStarting&&!tRec)h='<button disabled>جارٍ تجهيز الميكروفون…</button>';else if(tRec){const s=Math.floor((Date.now()-tSince)/1000);h=b("stop",(tRedo?"⏹ إنهاء الإعادة  ":"⏹ إنهاء التسجيل  ")+ar(Math.floor(s/60))+":"+ar(String(s%60).padStart(2,"0")),"red")}
  else if(!x)h=b("rec","⏺ ابدأ التسجيل","red");
  else h=b("play",tAudio&&!tSeq?"⏸ قف":"▶ اسمع")+b("redo",tArm==="redo"?"تأكيد الإعادة؟":"🔁 أعد")+b("del",tArm==="del"?"تأكيد الحذف؟":"🗑 احذف")+b("ok",x.ok?"✓ معتمدة":"✓ اعتمد",x.ok?"done":"green");
  $("tmain").innerHTML=h;$("tall").textContent=tSeq?"⏸ إيقاف":"▶ متتابع"}
@@ -528,39 +528,57 @@ function follow(h,final){const n=words.length,read=Array(n).fill(false);let p=0,
    if(eq(p+1,w))p+=1;else if(eq(p+2,w))p+=2;else continue}
   if(p<n){read[p]=true;p++;far=Math.max(far,p)}}
  return{read,pos:p}}
-let tSRfail=0,tSR=null,tSRon=false,tSRtext="",tSRbefore="";
+let tRedo=false,tSRfail=0,tSR=null,tSRon=false,tSRtext="",tSRbefore="";
 const diag=(m,c)=>{const e=$("tdiag");if(e){e.textContent=m||"";e.className=c||""}};
 const SRERR={"not-allowed":"الميكروفون ممنوع على خدمة التعرف","service-not-allowed":"خدمة التعرف ممنوعة","network":"يحتاج التعرف إلى إنترنت","audio-capture":"الميكروفون مشغول بالتسجيل"};
 function tFollowUpd(final){const h=tokens(tSRtext);if(!h.length)return;const r=follow(h,final);paintState={read:r.read,open:new Set()};paint()}
-function tFollowStart(g){tFollowStop(true);const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SRC){diag("التلوين غير متاح: استخدم متصفح Chrome","bad");return}diag("التلوين: جارٍ التشغيل…");
- g1=g2=g;setWords();paintState={read:[],open:new Set()};paint();tSRtext="";tSRbefore="";tSRon=true;
- const run=()=>{if(!tSRon)return;let sr,t0=Date.now(),got=false;try{sr=tSR=new SRC()}catch(e){tSRon=false;return}sr.lang="ar-SA";sr.continuous=true;sr.interimResults=true;
-  sr.onresult=e=>{const p=[];for(const r of e.results){const t=r[0].transcript.trim();if(!t)continue;if(p.length&&t.startsWith(p[p.length-1]))p[p.length-1]=t;else p.push(t)}tSRtext=[tSRbefore,...p].filter(Boolean).join(" ");got=true;tSRfail=0;diag("التلوين: يسمعك ✓","ok");tFollowUpd(false)};sr.onstart=()=>{diag("التلوين: يستمع… تكلم");setTimeout(()=>{if(tSRon&&!got&&tRec)diag("لا يصل صوتك للتلوين: الميكروفون مشغول بالتسجيل على هذا الجوال","bad")},4000)};
-  sr.onerror=e=>{if(["not-allowed","service-not-allowed","network","audio-capture"].includes(e.error)){tSRon=false;diag("التلوين متوقف: "+(SRERR[e.error]||e.error),"bad")}};
-  sr.onend=()=>{tSRbefore=tSRtext;if(!got&&Date.now()-t0<1500)tSRfail++;if(tSRfail>=4){tSRon=false;diag("التلوين متوقف: التعرف لا يعمل مع التسجيل على هذا الجوال","bad")}if(tSRon)setTimeout(run,30)};
-  try{sr.start()}catch(e){tSRon=false}};run()}
-function tFollowStop(quiet){const was=tSRon;tSRon=false;try{tSR&&tSR.abort()}catch(e){}tSR=null;if(!quiet&&was){try{tFollowUpd(true)}catch(e){}}}
+const TCODE=`let asr;onmessage=async e=>{const{id,audio,session}=e.data;try{
+ if(!asr)asr=import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2").then(m=>m.pipeline("automatic-speech-recognition","yaltaieh/whisper-base-ar-quran-onnx",{device:"wasm",dtype:"q8",progress_callback:p=>{if(p.status==="progress"&&p.file.endsWith(".onnx"))postMessage({progress:Math.round(p.progress)})}}));
+ const m=await asr;const out=await m(audio,{language:"arabic",task:"transcribe",max_new_tokens:Math.min(440,Math.ceil(audio.length/16000*12)+20)});
+ postMessage({id,session,text:out.text.trim()})}catch(err){asr=null;postMessage({id,session,error:String(err)})}}`;
+function down(a,rate){const n=Math.floor(a.length*16000/rate),o=new Float32Array(n),r=rate/16000;for(let i=0;i<n;i++){const from=Math.floor(i*r),to=Math.min(a.length,Math.max(from+1,Math.floor((i+1)*r)));let t=0;for(let j=from;j<to;j++)t+=a[j];o[i]=t/(to-from)}return o}
+let tW=null,tWs=0,tPend=0,tTexts=[],tSent=0,tBuf=[],tLen=0,tQ=0,tV=0,tPk=0,tProc=null,tPAC=null,tModel=false;
+const tFollowOn=()=>localStorage.getItem("tlFollow")==="1";
+function tDiagIdle(){diag(tFollowOn()?"تلوين الكلمات: مفعّل"+(tModel?" ✓":"")+" · اضغط هنا للإيقاف":"تلوين الكلمات: معطّل · اضغط هنا لتفعيله (ينزل نموذج مرة واحدة)","")}
+function tGetW(){if(tW)return tW;tW=new Worker(URL.createObjectURL(new Blob([TCODE],{type:"text/javascript"})),{type:"module"});
+ tW.onmessage=({data:d})=>{if("progress"in d){diag("ينزل نموذج التلوين "+ar(d.progress)+"٪ (مرة واحدة، لا تغلق الصفحة)");return}
+  if(d.session==="load"){tModel=!d.error;diag(d.error?"تعذّر تنزيل النموذج، تأكد من الإنترنت":"نموذج التلوين جاهز ✓",d.error?"bad":"ok");return}
+  if(d.session!==tWs)return;tPend--;tTexts[d.id]=d.error?"":d.text;tSRtext=tTexts.filter(Boolean).join(" ");try{tFollowUpd(tPend===0&&!tRec)}catch(e){}
+  if(d.error)diag("تعذّر تحليل الصوت للتلوين","bad");else if(tRec)diag(tPend?"التلوين: يحلل…":"التلوين: جاهز ✓","ok");if(!tPend&&!tRec)setTimeout(()=>{if(!tRec&&!tPend)tDiagIdle()},2500)};
+ tW.onerror=()=>{tW=null;tPend=0;diag("تعذّر تشغيل نموذج التلوين","bad")};return tW}
+$("tdiag").onclick=()=>{if(tRec||tStarting)return;if(tFollowOn()){localStorage.setItem("tlFollow","0");tDiagIdle();return}
+ localStorage.setItem("tlFollow","1");diag("جارٍ تنزيل نموذج التلوين…");tGetW().postMessage({id:0,audio:new Float32Array(1600),session:"load"})};
+function tFeed(x){tBuf.push(x.slice());tLen+=x.length;let e=0;for(const v of x)e+=v*v;e=Math.sqrt(e/x.length);tPk=Math.max(tPk*0.998,e);
+ if(e<Math.max(0.012,tPk*0.12))tQ+=x.length;else{tQ=0;tV+=x.length}
+ if((tLen>16000*1.5&&tQ>16000*0.45)||tLen>16000*20)tFlush()}
+function tFlush(){if(tV>16000*0.3){const a=new Float32Array(tLen);let o=0;for(const c of tBuf){a.set(c,o);o+=c.length}tPend++;tGetW().postMessage({id:tSent++,audio:a,session:tWs},[a.buffer])}tBuf=[];tLen=0;tQ=0;tV=0}
+function tFollowInit(g){g1=g2=g;setWords();paintState={read:[],open:new Set()};paint();tSRtext=""}
+function tFollowStart(g){tFollowStop(true);if(!tFollowOn())return;
+ tWs++;tPend=0;tTexts=[];tSent=0;tBuf=[];tLen=0;tQ=0;tV=0;tPk=0;diag("التلوين: يستمع…");
+ try{tPAC=new (window.AudioContext||window.webkitAudioContext)();const src=tPAC.createMediaStreamSource(tStream),p=tProc=tPAC.createScriptProcessor(4096,1,1),rate=tPAC.sampleRate;
+  p.onaudioprocess=e=>{if(tRec)tFeed(down(e.inputBuffer.getChannelData(0),rate))};src.connect(p);p.connect(tPAC.destination);tGetW()}catch(e){diag("تعذّر تشغيل التلوين","bad")}}
+function tFollowStop(quiet){if(tProc){try{tProc.disconnect()}catch(e){}tProc=null;if(!quiet)tFlush()}if(tPAC){try{tPAC.close()}catch(e){}tPAC=null}if(!quiet&&tPend)diag("التلوين: يكمل التحليل…","ok")}
 function tFollowClear(){if(paintState){paintState=null;try{paint()}catch(e){}}}
 let tAC=null,tAN=null,tWR=0;
 function tWaveStart(st){try{tAC=new (window.AudioContext||window.webkitAudioContext)();tAN=tAC.createAnalyser();tAN.fftSize=512;tAC.createMediaStreamSource(st).connect(tAN);
  const cv=$("twave"),c=cv.getContext("2d"),buf=new Uint8Array(tAN.fftSize),bars=new Array(60).fill(0);cv.hidden=false;
  const loop=()=>{if(!tRec||!tAN){cv.hidden=true;return}tAN.getByteTimeDomainData(buf);let e=0;for(const v of buf){const d=(v-128)/128;e+=d*d}e=Math.min(1,Math.sqrt(e/buf.length)*6);bars.shift();bars.push(e);
   c.clearRect(0,0,600,40);c.fillStyle="#1b7f3b";bars.forEach((b,i)=>{const h=4+b*34;c.fillRect(i*10+2,20-h/2,6,h)});tWR=requestAnimationFrame(loop)};loop()}catch(e){}}
-function tWaveStop(){diag("");cancelAnimationFrame(tWR);tAN=null;try{$("twave").hidden=true}catch(e){}try{tAC&&tAC.close()}catch(e){}tAC=null}
-async function tStart(){if(tRec||tStarting)return;tQuiet();tStarting=true;tBar();const g=tg;tFree();tFollowStart(g);await new Promise(r=>setTimeout(r,500));
- try{if(!tStream)tStream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){tStarting=false;tFollowStop(true);tBar();saved("اسمح للتطبيق بالميكروفون");return}
+function tWaveStop(){cancelAnimationFrame(tWR);tAN=null;try{$("twave").hidden=true}catch(e){}try{tAC&&tAC.close()}catch(e){}tAC=null}
+async function tStart(){if(tRec||tStarting)return;tQuiet();tStarting=true;tBar();const g=tg;tFree();tFollowInit(g);
+ try{if(!tStream)tStream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){tStarting=false;tBar();saved("اسمح للتطبيق بالميكروفون");return}
  tStarting=false;if(!tOn){tFree();return}
  const type=["audio/mp4;codecs=mp4a.40.2","audio/webm;codecs=opus","audio/webm"].find(t=>MediaRecorder.isTypeSupported(t))||"",parts=[];
  const r=new MediaRecorder(tStream,type?{mimeType:type,audioBitsPerSecond:32000}:{});
  r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
- r.onstop=async()=>{tWaveStop();tFollowStop();const blob=new Blob(parts,{type:r.mimeType||type});if(blob.size){await tput({g,blob,ok:false})}tPaint();tFree();if(tOn)tBar()};
- tRec=r;tSince=Date.now();r.start();tg=g;tShow(g);tBar();tTimer=setInterval(tBar,500);tWaveStart(tStream)}
+ r.onstop=async()=>{tWaveStop();tFollowStop();tRedo=false;const blob=new Blob(parts,{type:r.mimeType||type});if(blob.size){await tput({g,blob,ok:false})}tPaint();tFree();if(tOn)tBar();if(!tPend)setTimeout(()=>{if(!tRec&&!tPend)tDiagIdle()},1500)};
+ tRec=r;tSince=Date.now();r.start();tg=g;tShow(g);tBar();tTimer=setInterval(tBar,500);tWaveStart(tStream);tFollowStart(g)}
 function tStop(){clearInterval(tTimer);const r=tRec;tRec=null;if(r&&r.state!=="inactive")r.stop()}
 function tFree(){if(tStream){tStream.getTracks().forEach(t=>t.stop());tStream=null}}
 $("tmain").onclick=e=>{const b=e.target.closest("button[data-t]");if(!b)return;const k=b.dataset.t,x=TR.get(tg);
  if((k==="redo"||k==="del")&&tArm!==k){tArm=k;clearTimeout(tArmT);tArmT=setTimeout(()=>{tArm="";tBar()},3000);tBar();return}
  tArm="";
- if(k==="rec")tStart();else if(k==="stop")tStop();else if(k==="redo")tStart();
+ if(k==="rec")tStart();else if(k==="stop")tStop();else if(k==="redo"){tRedo=true;tStart()}
  else if(k==="del"){tQuiet();tdel(tg).then(tPaint);tPaint();tBar()}
  else if(k==="play"){if(tAudio){tQuiet();tBar()}else tPlay(tg,false)}
  else if(k==="ok"&&x){tQuiet();x.ok=true;tput(x);tPaint();tGo(tg+1<VS.length?tg+1:tg)}};
@@ -639,7 +657,7 @@ function tOpen(){if(state!=="idle"){saved("أنهِ القراءة أولاً");
  if(wantFs){wantFs=false;try{history.pushState({full:1},"")}catch(e){}goFs()}
  try{history.pushState({full:1,tch:1},"")}catch(e){}
  tOn=true;$("tbar").hidden=false;
- tg=topVerse();tPaint();tShow(tg);tBar();
+ tg=topVerse();tPaint();tShow(tg);tBar();tDiagIdle();
  try{navigator.wakeLock&&navigator.wakeLock.request("screen").then(l=>{if(tOn)tLock=l;else l.release()}).catch(()=>{})}catch(e){}}
 function tClose(){if(!tOn)return;tOn=false;tQuiet();if(tRec)tStop();else tFree();unshade();tPaint();$("tbar").hidden=true;
  if(tLock){tLock.release().catch(()=>{});tLock=null}if(history.state&&history.state.tch)history.back()}
